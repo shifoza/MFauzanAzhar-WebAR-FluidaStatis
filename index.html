@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>WebAR - Media Pembelajaran Fluida Statis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; overflow: hidden; background-color: #f3f4f6; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px; width: 16px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 2px rgba(0,0,0,0.5);
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 6px;
+            cursor: pointer;
+            background: #e2e8f0;
+            border-radius: 3px;
+        }
+        
+        /* AR Overlay Styles */
+        #ar-overlay-ui { display: none; }
+        .xr-active #ar-overlay-ui { display: block !important; }
+        .xr-active #ui-overlays { display: none !important; }
+        .xr-active #lkpd-panel { display: none !important; }
+        .xr-active #ar-container { background-color: transparent !important; }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.4);
+        }
+
+        #lkpd-panel { transition: margin 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+        .panel-minimized { margin-top: -80vh; }
+        @media (min-width: 768px) {
+            .panel-minimized { margin-top: 0; margin-left: -450px; }
+        }
+
+        .tab-active { background-color: #2563eb; color: white; border-color: #2563eb; font-weight: 600; }
+        .tab-inactive { background-color: #f3f4f6; color: #4b5563; border-color: #e5e7eb; hover:bg-gray-200; }
+    </style>
+    
+    <!-- Import Maps for Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body class="h-screen w-screen flex flex-col md:flex-row text-gray-800 overflow-hidden">
+
+    <!-- BAGIAN KIRI: Panel LKPD -->
+    <div id="lkpd-panel" class="relative w-full md:w-[450px] bg-white h-[55%] md:h-full shadow-2xl z-30 flex flex-col shrink-0 border-r border-gray-200 transition-all duration-300 ease-in-out">
+        
+        <!-- Toggle Buttons -->
+        <button id="btn-toggle-side" title="Sembunyikan/Tampilkan Panel" class="hidden md:flex absolute top-1/2 -right-8 w-8 h-16 bg-blue-600 hover:bg-blue-700 text-white rounded-r-lg items-center justify-center shadow-md transform -translate-y-1/2 z-40 border-y border-r border-blue-700 cursor-pointer transition-colors">
+            <svg id="icon-chevron-side" class="w-5 h-5 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+        </button>
+        <button id="btn-toggle-bottom" title="Sembunyikan/Tampilkan Panel" class="md:hidden flex absolute -bottom-8 left-1/2 transform -translate-x-1/2 w-16 h-8 bg-blue-600 hover:bg-blue-700 text-white rounded-b-lg items-center justify-center shadow-md z-40 border-x border-b border-blue-700 cursor-pointer transition-colors">
+            <svg id="icon-chevron-bottom" class="w-5 h-5 transition-transform duration-300 transform -rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+        </button>
+
+        <div class="px-4 py-3 bg-slate-900 text-white shrink-0">
+            <div class="text-[10px] uppercase tracking-[0.22em] text-sky-300 font-bold">LKPD &amp; Simulasi Fluida Statis</div>
+            <div class="mt-1 flex items-end justify-between gap-3">
+                <div>
+                    <h1 class="text-base font-bold leading-tight">Praktikum Virtual Fisika</h1>
+                    <p class="text-[10px] text-slate-300 mt-1">Muhammad Fauzan Azhar Nasution · 1232070020</p>
+                </div>
+                <div class="text-right text-[9px] leading-tight text-slate-300">
+                    UIN Sunan Gunung Djati Bandung<br>Pendidikan Fisika Akt. 2023
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="flex px-2 pt-2 bg-gray-100 border-b border-gray-200 shadow-inner z-20 shrink-0 gap-1 overflow-x-auto text-sm">
+            <button onclick="switchMenu(1)" id="tab-1" class="tab-active flex-1 min-w-[80px] text-center py-2 px-1 rounded-t-lg border-t border-x transition-colors">Pert. 1<br><span class="text-[10px] font-normal leading-tight">Tekanan</span></button>
+            <button onclick="switchMenu(2)" id="tab-2" class="tab-inactive flex-1 min-w-[80px] text-center py-2 px-1 rounded-t-lg border-t border-x transition-colors">Pert. 2<br><span class="text-[10px] font-normal leading-tight">Hk. Pascal</span></button>
+            <button onclick="switchMenu(3)" id="tab-3" class="tab-inactive flex-1 min-w-[80px] text-center py-2 px-1 rounded-t-lg border-t border-x transition-colors">Pert. 3<br><span class="text-[10px] font-normal leading-tight">Hk. Archimedes</span></button>
+        </div>
+
+        <!-- Scrollable Content Area -->
+        <div class="w-full h-full flex flex-col overflow-y-auto bg-white relative z-10 pb-10">
+            
+            <!-- LKPD 1: Tekanan Hidrostatis -->
+            <div id="lkpd-1" class="block">
+                <div class="p-5 bg-blue-600 text-white shadow-md">
+                    <h1 class="text-xl font-bold">Tekanan Hidrostatis</h1>
+                    <p class="text-xs opacity-90">Praktikum Virtual Fluida Statis</p>
+                </div>
+                <div class="p-5 space-y-5">
+                    <section class="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <h2 class="font-bold text-slate-800 text-sm border-b border-slate-200 pb-1">Petunjuk Modul</h2>
+                        <ol class="list-decimal pl-5 text-xs text-gray-700 mt-2 space-y-1">
+                            <li>Baca tujuan, rumus, dan langkah percobaan sebelum mengubah parameter.</li>
+                            <li>Atur satu variabel pembanding, pertahankan variabel lain, lalu ambil 10 pengulangan pada kondisi yang sama.</li>
+                            <li>Gunakan satuan SI dan catat hasil teoritis serta hasil pengukuran simulasi.</li>
+                            <li>Bandingkan rata-rata pengulangan dengan perhitungan teoritis, kemudian jawab pertanyaan analisis.</li>
+                        </ol>
+                    </section>
+                    <section>
+                        <h2 class="font-bold text-gray-800 border-b pb-1">Tujuan Pembelajaran</h2>
+                        <ul class="list-disc pl-5 text-sm text-gray-700 mt-2 space-y-1">
+                            <li>Memahami konsep tekanan hidrostatis.</li>
+                            <li>Menganalisis pengaruh kedalaman (h) dan massa jenis (ρ) terhadap tekanan.</li>
+                            <li>Melaksanakan pengambilan data 10 kali pengulangan dan menghitung rata-rata.</li>
+                        </ul>
+                    </section>
+                    <section class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+                        <h2 class="font-bold text-blue-800 text-sm mb-1">Materi Singkat</h2>
+                        <p class="text-xs text-gray-700">Tekanan hidrostatis adalah tekanan yang diakibatkan oleh gaya yang ada pada zat cair terhadap suatu luas bidang tekan pada kedalaman tertentu.</p>
+                        <div class="text-center font-mono font-bold text-blue-700 bg-white py-2 rounded mt-2 border">P = ρ × g × h</div>
+                    </section>
+                    <section>
+                        <h2 class="font-bold text-gray-800 border-b pb-1">Langkah Praktikum</h2>
+                        <ol class="list-decimal pl-5 text-sm text-gray-700 mt-2 space-y-1">
+                            <li>Pastikan <b>Tab Tekanan Hidrostatis</b> aktif dan g = 9,8 m/s² sebagai acuan awal.</li>
+                            <li>Atur massa jenis fluida (misalnya ρ = 1000 kg/m³).</li>
+                            <li>Geser kedalaman sensor (h) dari dekat permukaan ke kedalaman yang lebih besar.</li>
+                            <li>Amati arah dan panjang panah tekanan pada model 3D.</li>
+                            <li>Klik <b>Ambil 10 Pengulangan</b> pada satu nilai h dan baca hasil P = ρgh.</li>
+                            <li>Ulangi langkah 2–5 untuk minimal 5 variasi kedalaman.</li>
+                        </ol>
+                    </section>
+                    <section>
+                        <div class="flex justify-between items-end border-b pb-1 mb-2">
+                            <h2 class="font-bold text-gray-800">Tabel Pengamatan</h2>
+                            <button id="btn-record-1" class="bg-green-500 hover:bg-green-600 text-white text-xs px-3 py-1.5 rounded transition shadow-sm font-medium">Ambil 10 Pengulangan</button>
+                        </div>
+                        <div class="overflow-x-auto rounded border">
+                            <table class="w-full text-xs text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-100">
+                                        <th class="border-b p-2 font-medium">No</th>
+                                        <th class="border-b p-2 font-medium">ρ (kg/m³)</th>
+                                        <th class="border-b p-2 font-medium">h (m)</th>
+                                        <th class="border-b p-2 font-medium">P teoritis (Pa)</th>
+                                        <th class="border-b p-2 font-medium">P ukur (Pa)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-body-1"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                    <section class="space-y-3">
+                        <h2 class="font-bold text-gray-800 border-b pb-1">Analisis & Kesimpulan</h2>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">1. Bagaimana hubungan antara kedalaman (h) dengan tekanan hidrostatis?</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-400 outline-none text-xs bg-gray-50" rows="2"></textarea>
+                        </div>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">2. Hitung %selisih rata-rata pengulangan terhadap P teoritis pada kedalaman tertentu!</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-400 outline-none text-xs bg-gray-50" rows="2"></textarea>
+                        </div>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">3. Jika massa jenis fluida bertambah pada kedalaman tetap, apa yang terjadi pada tekanan?</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-400 outline-none text-xs bg-gray-50" rows="2"></textarea>
+                        </div>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">Kesimpulan akhir percobaan:</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-400 outline-none text-xs bg-gray-50" rows="3"></textarea>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- LKPD 2: Hukum Pascal -->
+            <div id="lkpd-2" class="hidden">
+                <div class="p-5 bg-indigo-600 text-white shadow-md">
+                    <h1 class="text-xl font-bold">Hukum Pascal</h1>
+                    <p class="text-xs opacity-90">Praktikum Sistem Hidrolik</p>
+                </div>
+                <div class="p-5 space-y-5">
+                    <section class="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <h2 class="font-bold text-slate-800 text-sm border-b border-slate-200 pb-1">Petunjuk Modul</h2>
+                        <ol class="list-decimal pl-5 text-xs text-gray-700 mt-2 space-y-1">
+                            <li>Jaga zat cair pada ruang tertutup dan anggap kondisi ideal tanpa gesekan.</li>
+                            <li>Tentukan kondisi awal A₁, A₂, dan F₁ sebelum mengambil data.</li>
+                            <li>Ambil 10 pengulangan pada parameter yang sama, lalu bandingkan data ukur dengan P = F₁/A₁.</li>
+                            <li>Gunakan F₂ = P × A₂ untuk memverifikasi penguatan gaya.</li>
+                        </ol>
+                    </section>
+                    <section>
+                        <h2 class="font-bold text-gray-800 border-b pb-1">Tujuan Pembelajaran</h2>
+                        <ul class="list-disc pl-5 text-sm text-gray-700 mt-2 space-y-1">
+                            <li>Memahami prinsip kerja Hukum Pascal.</li>
+                            <li>Menganalisis hubungan luas penampang dengan gaya yang dihasilkan.</li>
+                            <li>Membuktikan bahwa tekanan pada kedua piston adalah sama.</li>
+                        </ul>
+                    </section>
+                    <section class="bg-indigo-50 p-3 rounded-lg border border-indigo-100">
+                        <h2 class="font-bold text-indigo-800 text-sm mb-1">Materi Singkat</h2>
+                        <p class="text-xs text-gray-700">Tekanan yang diberikan pada zat cair dalam ruang tertutup akan diteruskan ke segala arah dengan sama besar (P₁ = P₂).</p>
+                        <div class="text-center font-mono font-bold text-indigo-700 bg-white py-2 rounded mt-2 border">F₁ / A₁ = F₂ / A₂</div>
+                    </section>
+                    <section>
+                        <h2 class="font-bold text-gray-800 border-b pb-1">Langkah Praktikum</h2>
+                        <ol class="list-decimal pl-5 text-sm text-gray-700 mt-2 space-y-1">
+                            <li>Atur luas piston kiri A₁ dan piston kanan A₂.</li>
+                            <li>Beri gaya tekan F₁ pada piston kiri.</li>
+                            <li>Amati tekanan P dan pergerakan piston kiri serta piston kanan.</li>
+                            <li>Baca gaya output teoritis F₂ = P × A₂.</li>
+                            <li>Klik <b>Ambil 10 Pengulangan</b> pada parameter tetap.</li>
+                            <li>Ubah rasio A₂/A₁ dan ulangi percobaan 10 kali untuk tiap kondisi.</li>
+                        </ol>
+                    </section>
+                    <section>
+                        <div class="flex justify-between items-end border-b pb-1 mb-2">
+                            <h2 class="font-bold text-gray-800">Tabel Pengamatan</h2>
+                            <button id="btn-record-2" class="bg-green-500 hover:bg-green-600 text-white text-xs px-3 py-1.5 rounded transition shadow-sm font-medium">Ambil 10 Pengulangan</button>
+                        </div>
+                        <div class="overflow-x-auto rounded border">
+                            <table class="w-full text-xs text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-100">
+                                        <th class="border-b p-1 font-medium">No</th>
+                                        <th class="border-b p-1 font-medium">A₁(m²)</th>
+                                        <th class="border-b p-1 font-medium">F₁(N)</th>
+                                        <th class="border-b p-1 font-medium bg-indigo-50">A₂(m²)</th>
+                                        <th class="border-b p-1 font-medium bg-indigo-50">F₂ teoritis(N)</th>
+                                        <th class="border-b p-1 font-medium bg-indigo-50">F₂ ukur(N)</th>
+                                        <th class="border-b p-1 font-medium text-gray-400">P(Pa)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-body-2"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                    <section class="space-y-3">
+                        <h2 class="font-bold text-gray-800 border-b pb-1">Analisis & Kesimpulan</h2>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">1. Bagaimana cara menghasilkan gaya angkat (F₂) yang lebih besar?</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-indigo-400 outline-none text-xs bg-gray-50" rows="2"></textarea>
+                        </div>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">2. Apakah tekanan di piston 1 sama dengan piston 2?</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-indigo-400 outline-none text-xs bg-gray-50" rows="2"></textarea>
+                        </div>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">3. Bandingkan keuntungan mekanis F₂/F₁ dengan rasio A₂/A₁!</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-indigo-400 outline-none text-xs bg-gray-50" rows="2"></textarea>
+                        </div>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">Kesimpulan akhir percobaan:</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-indigo-400 outline-none text-xs bg-gray-50" rows="3"></textarea>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- LKPD 3: Hukum Archimedes -->
+            <div id="lkpd-3" class="hidden">
+                <div class="p-5 bg-teal-600 text-white shadow-md">
+                    <h1 class="text-xl font-bold">Hukum Archimedes</h1>
+                    <p class="text-xs opacity-90">Praktikum Gaya Apung</p>
+                </div>
+                <div class="p-5 space-y-5">
+                    <section class="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <h2 class="font-bold text-slate-800 text-sm border-b border-slate-200 pb-1">Petunjuk Modul</h2>
+                        <ol class="list-decimal pl-5 text-xs text-gray-700 mt-2 space-y-1">
+                            <li>Gunakan volume benda tetap saat membandingkan massa jenis.</li>
+                            <li>Terapkan Hukum Archimedes pada benda yang terapung: FA = W.</li>
+                            <li>Untuk benda tenggelam, hitung FA = ρf gV; kecepatannya tidak perlu diabaikan dalam konsep statis.</li>
+                            <li>Ambil 10 pengulangan pada parameter yang sama dan hitung rata-rata berat serta gaya apung.</li>
+                        </ol>
+                    </section>
+                    <section>
+                        <h2 class="font-bold text-gray-800 border-b pb-1">Tujuan Pembelajaran</h2>
+                        <ul class="list-disc pl-5 text-sm text-gray-700 mt-2 space-y-1">
+                            <li>Memahami konsep gaya apung (Archimedes).</li>
+                            <li>Menentukan syarat benda terapung, melayang, dan tenggelam.</li>
+                            <li>Membandingkan W dan FA melalui 10 kali pengulangan.</li>
+                        </ul>
+                    </section>
+                    <section class="bg-teal-50 p-3 rounded-lg border border-teal-100">
+                        <h2 class="font-bold text-teal-800 text-sm mb-1">Materi Singkat</h2>
+                        <p class="text-xs text-gray-700">Setiap benda yang dicelupkan ke dalam fluida akan mendapat gaya ke atas (gaya apung) sebesar berat fluida yang dipindahkan.</p>
+                        <div class="text-center font-mono font-bold text-teal-700 bg-white py-2 rounded mt-2 border">F<sub class="text-[10px]">A</sub> = ρ<sub class="text-[10px]">f</sub> × g × V<sub class="text-[10px]">tercelup</sub></div>
+                    </section>
+                    <section>
+                        <h2 class="font-bold text-gray-800 border-b pb-1">Langkah Praktikum</h2>
+                        <ol class="list-decimal pl-5 text-sm text-gray-700 mt-2 space-y-1">
+                            <li>Atur massa jenis cairan ρf dan massa jenis benda ρb.</li>
+                            <li>Atur volume benda V dan pastikan g = 9,8 m/s².</li>
+                            <li>Amati posisi benda serta arah gaya berat W dan gaya apung FA.</li>
+                            <li>Bandingkan ρb dan ρf untuk menentukan status benda.</li>
+                            <li>Klik <b>Ambil 10 Pengulangan</b> pada parameter tetap.</li>
+                            <li>Ulangi untuk kondisi ρb &lt; ρf, ρb = ρf, dan ρb &gt; ρf.</li>
+                        </ol>
+                    </section>
+                    <section>
+                        <div class="flex justify-between items-end border-b pb-1 mb-2">
+                            <h2 class="font-bold text-gray-800">Tabel Pengamatan</h2>
+                            <button id="btn-record-3" class="bg-green-500 hover:bg-green-600 text-white text-xs px-3 py-1.5 rounded transition shadow-sm font-medium">Ambil 10 Pengulangan</button>
+                        </div>
+                        <div class="overflow-x-auto rounded border">
+                            <table class="w-full text-[11px] text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-100">
+                                        <th class="border-b p-1 font-medium">No</th>
+                                        <th class="border-b p-1 font-medium">ρ<sub>f</sub></th>
+                                        <th class="border-b p-1 font-medium">ρ<sub>b</sub></th>
+                                        <th class="border-b p-1 font-medium">W(N)</th>
+                                        <th class="border-b p-1 font-medium">F<sub>A</sub> ukur(N)</th>
+                                        <th class="border-b p-1 font-medium">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-body-3"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                    <section class="space-y-3">
+                        <h2 class="font-bold text-gray-800 border-b pb-1">Analisis & Kesimpulan</h2>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">1. Kapan benda dinyatakan terapung, melayang, atau tenggelam?</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-teal-400 outline-none text-xs bg-gray-50" rows="3"></textarea>
+                        </div>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">2. Bandingkan rata-rata W dan FA pada kondisi terapung!</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-teal-400 outline-none text-xs bg-gray-50" rows="2"></textarea>
+                        </div>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">3. Mengapa volume yang tercelup menentukan besar gaya apung saat terapung?</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-teal-400 outline-none text-xs bg-gray-50" rows="2"></textarea>
+                        </div>
+                        <div>
+                            <p class="text-xs font-medium text-gray-700 mb-1">Kesimpulan akhir percobaan:</p>
+                            <textarea class="w-full p-2 border rounded focus:ring-2 focus:ring-teal-400 outline-none text-xs bg-gray-50" rows="3"></textarea>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BAGIAN KANAN: Area 3D & UI Overlays -->
+    <div class="flex-1 relative h-[45%] md:h-full bg-gray-100 flex flex-col overflow-hidden">
+        
+        <!-- WebGL & WebXR Canvas container -->
+        <div id="ar-container" class="absolute inset-0 z-0 bg-gray-200">
+            <canvas id="webgl-canvas" class="w-full h-full outline-none touch-none cursor-grab active:cursor-grabbing"></canvas>
+            <div id="ar-button-container" class="absolute bottom-4 right-4 z-50 pointer-events-auto"></div>
+            
+            <!-- DOM Overlay for Immersive AR -->
+            <div id="ar-overlay-ui" class="absolute top-0 left-0 w-full h-full pointer-events-none">
+                <div class="absolute bottom-10 left-1/2 transform -translate-x-1/2 w-[90%] max-w-sm glass-panel p-4 rounded-xl shadow-2xl pointer-events-auto text-center">
+                    <span class="text-sm text-gray-800 font-bold mb-2 block">Mode Augmented Reality Aktif</span>
+                    <button id="btn-exit-ar" class="mt-2 w-full bg-red-500 hover:bg-red-600 text-white rounded-lg py-2.5 text-sm font-semibold transition shadow-md">Keluar AR</button>
+                </div>
+                <div id="ar-instruction" class="absolute top-1/4 left-0 w-full text-center pointer-events-none">
+                    <span class="bg-black/70 text-white px-5 py-3 rounded-full backdrop-blur text-sm shadow-lg border border-white/20">Arahkan kamera ke meja & Tap layar</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- UI Overlays Non-AR -->
+        <div id="ui-overlays" class="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 pb-6 md:p-6 overflow-y-auto">
+            
+            <!-- Top Right: Hasil Pengukuran -->
+            <div class="flex justify-end items-start w-full pointer-events-none shrink-0 mb-4">
+                <div class="glass-panel p-4 rounded-xl shadow-lg pointer-events-auto min-w-[260px] cursor-default border border-gray-200 bg-white/90">
+                    <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide border-b pb-1 mb-2">Hasil Komputasi</h3>
+                    
+                    <!-- Hasil 1: Hidrostatis -->
+                    <div id="hasil-1" class="block">
+                        <div class="text-3xl font-bold text-blue-600 mb-1 tracking-tight">
+                            <span id="out-1-p">0</span> <span class="text-base text-gray-400 font-medium">Pa</span>
+                        </div>
+                        <div class="w-full h-24 bg-white rounded border border-gray-100 p-1 relative mt-2">
+                            <canvas id="pressure-chart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <!-- Hasil 2: Pascal -->
+                    <div id="hasil-2" class="hidden">
+                        <div class="grid grid-cols-2 gap-2 text-sm mt-2">
+                            <div class="bg-gray-50 p-2 rounded border border-gray-100">
+                                <span class="text-[10px] text-gray-500 block uppercase">Tekanan (P)</span>
+                                <span class="font-bold text-indigo-600 text-lg" id="out-2-p">0</span><span class="text-xs"> Pa</span>
+                            </div>
+                            <div class="bg-indigo-50 p-2 rounded border border-indigo-100">
+                                <span class="text-[10px] text-indigo-500 block uppercase font-bold">Gaya Angkat (F₂)</span>
+                                <span class="font-bold text-indigo-700 text-xl" id="out-2-f2">0</span><span class="text-xs"> N</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Hasil 3: Archimedes -->
+                    <div id="hasil-3" class="hidden">
+                        <div class="bg-teal-50 p-2 rounded border border-teal-100 text-center mb-2">
+                            <span class="text-xs text-teal-800 font-bold block">Status Benda:</span>
+                            <span class="font-black text-teal-600 text-xl uppercase tracking-widest" id="out-3-status">TERAPUNG</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-sm text-center">
+                            <div class="bg-gray-50 p-2 rounded border border-gray-100">
+                                <span class="text-[10px] text-gray-500 block uppercase">Berat (W)</span>
+                                <span class="font-bold text-red-500" id="out-3-w">0</span><span class="text-xs"> N</span>
+                            </div>
+                            <div class="bg-gray-50 p-2 rounded border border-gray-100">
+                                <span class="text-[10px] text-gray-500 block uppercase">Gaya Apung (F<sub>A</sub>)</span>
+                                <span class="font-bold text-blue-500" id="out-3-fa">0</span><span class="text-xs"> N</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Center: Parameter Input -->
+            <div class="w-full max-w-xl mx-auto pointer-events-none mt-auto">
+                <div class="glass-panel p-4 md:p-5 rounded-2xl shadow-xl pointer-events-auto border border-gray-200 bg-white/95">
+                    <div class="flex justify-between items-center mb-3 border-b pb-2">
+                        <h3 class="font-bold text-base md:text-lg text-gray-800">Parameter Interaktif</h3>
+                        <button onclick="resetSim()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 border border-gray-300 rounded text-xs font-medium transition text-gray-700">Reset</button>
+                    </div>
+
+                    <!-- Param 1: Hidrostatis -->
+                    <div id="param-1" class="block space-y-4">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1 font-medium text-gray-700">
+                                <span>Massa Jenis Cairan (ρ)</span>
+                                <span class="text-blue-600 font-bold bg-blue-50 px-2 rounded"><span id="val-1-rho">1000</span> kg/m³</span>
+                            </div>
+                            <input type="range" id="slide-1-rho" min="500" max="2000" step="50" value="1000" class="accent-blue-600">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1 font-medium text-gray-700">
+                                <span>Gravitasi (g)</span>
+                                <span class="text-gray-600 font-bold"><span id="val-1-g">9.8</span> m/s²</span>
+                            </div>
+                            <input type="range" id="slide-1-g" min="1.0" max="20.0" step="0.1" value="9.8" class="accent-gray-500">
+                        </div>
+                        <div class="pt-2 border-t border-gray-100">
+                            <div class="flex justify-between text-sm mb-1 font-bold text-blue-800">
+                                <span>Kedalaman Sensor (h)</span>
+                                <span><span id="val-1-h">0.50</span> m</span>
+                            </div>
+                            <input type="range" id="slide-1-h" min="0.01" max="1.00" step="0.01" value="0.5" class="accent-blue-600 h-3">
+                        </div>
+                    </div>
+
+                    <!-- Param 2: Pascal -->
+                    <div id="param-2" class="hidden space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <div class="flex justify-between text-xs mb-1 font-medium text-gray-700">
+                                    <span>Luas Kiri (A₁)</span>
+                                    <span class="text-indigo-600 font-bold"><span id="val-2-a1">0.05</span> m²</span>
+                                </div>
+                                <input type="range" id="slide-2-a1" min="0.01" max="0.10" step="0.01" value="0.05" class="accent-indigo-500">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs mb-1 font-medium text-gray-700">
+                                    <span>Luas Kanan (A₂)</span>
+                                    <span class="text-indigo-600 font-bold"><span id="val-2-a2">0.20</span> m²</span>
+                                </div>
+                                <input type="range" id="slide-2-a2" min="0.10" max="1.00" step="0.05" value="0.20" class="accent-indigo-500">
+                            </div>
+                        </div>
+                        <div class="pt-2 border-t border-gray-100">
+                            <div class="flex justify-between text-sm mb-1 font-bold text-indigo-800">
+                                <span>Gaya Tekan Kiri (F₁)</span>
+                                <span><span id="val-2-f1">50</span> N</span>
+                            </div>
+                            <input type="range" id="slide-2-f1" min="0" max="200" step="10" value="50" class="accent-indigo-600 h-3">
+                        </div>
+                    </div>
+
+                    <!-- Param 3: Archimedes -->
+                    <div id="param-3" class="hidden space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <div class="flex justify-between text-[11px] mb-1 font-medium text-gray-700">
+                                    <span>Massa Jenis Benda</span>
+                                    <span class="text-teal-700 font-bold"><span id="val-3-rhob">500</span> kg/m³</span>
+                                </div>
+                                <input type="range" id="slide-3-rhob" min="100" max="3000" step="100" value="500" class="accent-teal-600">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-[11px] mb-1 font-medium text-gray-700">
+                                    <span>Massa Jenis Cairan</span>
+                                    <span class="text-blue-600 font-bold"><span id="val-3-rhof">1000</span> kg/m³</span>
+                                </div>
+                                <input type="range" id="slide-3-rhof" min="500" max="1500" step="100" value="1000" class="accent-blue-500">
+                            </div>
+                        </div>
+                        <div class="pt-2 border-t border-gray-100">
+                            <div class="flex justify-between text-sm mb-1 font-bold text-teal-800">
+                                <span>Volume Benda (V)</span>
+                                <span><span id="val-3-v">0.005</span> m³</span>
+                            </div>
+                            <input type="range" id="slide-3-v" min="0.001" max="0.010" step="0.001" value="0.005" class="accent-teal-600 h-3">
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { ARButton } from 'three/addons/webxr/ARButton.js';
+
+        // GLOBAL STATE
+        const state = {
+            menu: 1, // 1: Hidrostatis, 2: Pascal, 3: Archimedes
+            hydro: { rho: 1000, g: 9.8, h: 0.5, p: 0 },
+            pascal: { a1: 0.05, a2: 0.20, f1: 50, p: 0, f2: 0 },
+            arch: { rho_b: 500, rho_f: 1000, v: 0.005, g: 9.8, w: 0, fa: 0, status: '' },
+            isARPlacing: true,
+            records: { 1: 0, 2: 0, 3: 0 }
+        };
+
+        // DOM ELEMENTS
+        const getEl = id => document.getElementById(id);
+        
+        // Navigation
+        window.switchMenu = function(m) {
+            state.menu = m;
+            // Update Tabs
+            for(let i=1; i<=3; i++) {
+                const tab = getEl(`tab-${i}`);
+                if(i === m) {
+                    tab.classList.replace('tab-inactive', 'tab-active');
+                    getEl(`lkpd-${i}`).classList.replace('hidden', 'block');
+                    getEl(`hasil-${i}`).classList.replace('hidden', 'block');
+                    getEl(`param-${i}`).classList.replace('hidden', 'block');
+                } else {
+                    tab.classList.replace('tab-active', 'tab-inactive');
+                    getEl(`lkpd-${i}`).classList.replace('block', 'hidden');
+                    getEl(`hasil-${i}`).classList.replace('block', 'hidden');
+                    getEl(`param-${i}`).classList.replace('block', 'hidden');
+                }
+            }
+            // Update 3D Visibility
+            if(groupHydro) groupHydro.visible = (m === 1);
+            if(groupPascal) groupPascal.visible = (m === 2);
+            if(groupArch) groupArch.visible = (m === 3);
+            
+            calcPhysics();
+        };
+
+        window.resetSim = function() {
+            if(state.menu === 1) {
+                getEl('slide-1-rho').value = 1000;
+                getEl('slide-1-g').value = 9.8;
+                getEl('slide-1-h').value = 0.5;
+                getEl('slide-1-rho').dispatchEvent(new Event('input'));
+                getEl('slide-1-g').dispatchEvent(new Event('input'));
+                getEl('slide-1-h').dispatchEvent(new Event('input'));
+            } else if(state.menu === 2) {
+                getEl('slide-2-a1').value = 0.05;
+                getEl('slide-2-a2').value = 0.20;
+                getEl('slide-2-f1').value = 50;
+                getEl('slide-2-a1').dispatchEvent(new Event('input'));
+                getEl('slide-2-a2').dispatchEvent(new Event('input'));
+                getEl('slide-2-f1').dispatchEvent(new Event('input'));
+            } else if(state.menu === 3) {
+                getEl('slide-3-rhob').value = 500;
+                getEl('slide-3-rhof').value = 1000;
+                getEl('slide-3-v').value = 0.005;
+                getEl('slide-3-rhob').dispatchEvent(new Event('input'));
+                getEl('slide-3-rhof').dispatchEvent(new Event('input'));
+                getEl('slide-3-v').dispatchEvent(new Event('input'));
+            }
+        };
+
+        // UI Binding Setup
+        function bindSlider(id, obj, prop, isFloat = true) {
+            getEl(id).addEventListener('input', (e) => {
+                state[obj][prop] = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value);
+                calcPhysics();
+            });
+        }
+        
+        // Bind Menu 1
+        bindSlider('slide-1-rho', 'hydro', 'rho', false);
+        bindSlider('slide-1-g', 'hydro', 'g');
+        bindSlider('slide-1-h', 'hydro', 'h');
+        
+        // Bind Menu 2
+        bindSlider('slide-2-a1', 'pascal', 'a1');
+        bindSlider('slide-2-a2', 'pascal', 'a2');
+        bindSlider('slide-2-f1', 'pascal', 'f1', false);
+        
+        // Bind Menu 3
+        bindSlider('slide-3-rhob', 'arch', 'rho_b', false);
+        bindSlider('slide-3-rhof', 'arch', 'rho_f', false);
+        bindSlider('slide-3-v', 'arch', 'v');
+
+        function calcPhysics() {
+            if(state.menu === 1) {
+                state.hydro.p = state.hydro.rho * state.hydro.g * state.hydro.h;
+                
+                getEl('val-1-rho').innerText = state.hydro.rho;
+                getEl('val-1-g').innerText = state.hydro.g.toFixed(1);
+                getEl('val-1-h').innerText = state.hydro.h.toFixed(2);
+                getEl('out-1-p').innerText = state.hydro.p.toLocaleString('id-ID', {maximumFractionDigits:0});
+                
+                updateChart();
+                updateHydro3D();
+                
+            } else if(state.menu === 2) {
+                state.pascal.p = state.pascal.f1 / state.pascal.a1;
+                state.pascal.f2 = state.pascal.p * state.pascal.a2;
+                
+                getEl('val-2-a1').innerText = state.pascal.a1.toFixed(2);
+                getEl('val-2-a2').innerText = state.pascal.a2.toFixed(2);
+                getEl('val-2-f1').innerText = state.pascal.f1;
+                getEl('out-2-p').innerText = state.pascal.p.toLocaleString('id-ID', {maximumFractionDigits:0});
+                getEl('out-2-f2').innerText = state.pascal.f2.toLocaleString('id-ID', {maximumFractionDigits:0});
+                
+                updatePascal3D();
+                
+            } else if(state.menu === 3) {
+                const s = state.arch;
+                s.w = s.rho_b * s.v * s.g;
+                
+                if (s.rho_b < s.rho_f) {
+                    s.status = 'TERAPUNG';
+                    s.fa = s.w; 
+                } else if (s.rho_b === s.rho_f) {
+                    s.status = 'MELAYANG';
+                    s.fa = s.w;
+                } else {
+                    s.status = 'TENGGELAM';
+                    s.fa = s.rho_f * s.v * s.g;
+                }
+                
+                getEl('val-3-rhob').innerText = s.rho_b;
+                getEl('val-3-rhof').innerText = s.rho_f;
+                getEl('val-3-v').innerText = s.v.toFixed(3);
+                
+                const statEl = getEl('out-3-status');
+                statEl.innerText = s.status;
+                statEl.className = `font-black text-xl uppercase tracking-widest ${s.status==='TENGGELAM'?'text-red-600':s.status==='MELAYANG'?'text-yellow-600':'text-teal-600'}`;
+                
+                getEl('out-3-w').innerText = s.w.toFixed(2);
+                getEl('out-3-fa').innerText = s.fa.toFixed(2);
+                
+                updateArch3D();
+            }
+        }
+
+        // Data Recording
+        function setupRecording() {
+            getEl('btn-record-1').onclick = () => {
+                const tbody = getEl('table-body-1');
+                tbody.innerHTML = '';
+                const offsets = [-0.004, 0.003, -0.002, 0.005, -0.001, 0.002, -0.003, 0.004, -0.005, 0.001];
+                let sum = 0;
+                offsets.forEach((offset, i) => {
+                    const measured = state.hydro.p * (1 + offset);
+                    sum += measured;
+                    tbody.insertAdjacentHTML('beforeend', `<tr class="border-b hover:bg-blue-50 text-center"><td class="border p-2">${i + 1}</td><td class="border p-2">${state.hydro.rho}</td><td class="border p-2">${state.hydro.h.toFixed(2)}</td><td class="border p-2">${state.hydro.p.toFixed(0)}</td><td class="border p-2 font-bold text-blue-600">${measured.toFixed(0)}</td></tr>`);
+                });
+                tbody.insertAdjacentHTML('beforeend', `<tr class="bg-blue-100 text-center font-bold"><td colspan="4" class="border p-2">Rata-rata 10 pengulangan</td><td class="border p-2">${(sum / 10).toFixed(0)} Pa</td></tr>`);
+            };
+            getEl('btn-record-2').onclick = () => {
+                const tbody = getEl('table-body-2');
+                tbody.innerHTML = '';
+                const offsets = [-0.004, 0.003, -0.002, 0.005, -0.001, 0.002, -0.003, 0.004, -0.005, 0.001];
+                let sum = 0;
+                offsets.forEach((offset, i) => {
+                    const measured = state.pascal.f2 * (1 + offset);
+                    sum += measured;
+                    const tr = document.createElement('tr'); tr.className="border-b text-center hover:bg-indigo-50";
+                    tr.innerHTML = `<td class="border p-1">${i + 1}</td><td class="border p-1">${state.pascal.a1.toFixed(2)}</td><td class="border p-1">${state.pascal.f1}</td><td class="border p-1 bg-indigo-50">${state.pascal.a2.toFixed(2)}</td><td class="border p-1 bg-indigo-50">${state.pascal.f2.toFixed(0)}</td><td class="border p-1 bg-indigo-50 font-bold text-indigo-700">${measured.toFixed(0)}</td><td class="border p-1 text-gray-500">${state.pascal.p.toFixed(0)}</td>`;
+                    tbody.appendChild(tr);
+                });
+                tbody.insertAdjacentHTML('beforeend', `<tr class="bg-indigo-100 text-center font-bold"><td colspan="5" class="border p-1">Rata-rata 10 pengulangan</td><td class="border p-1">${(sum / 10).toFixed(0)} N</td><td class="border p-1">${state.pascal.p.toFixed(0)} Pa</td></tr>`);
+            };
+            getEl('btn-record-3').onclick = () => {
+                const s = state.arch;
+                const tbody = getEl('table-body-3');
+                tbody.innerHTML = '';
+                const offsets = [-0.004, 0.003, -0.002, 0.005, -0.001, 0.002, -0.003, 0.004, -0.005, 0.001];
+                let sumW = 0, sumFA = 0;
+                offsets.forEach((offset, i) => {
+                    const measuredW = s.w * (1 + offset);
+                    const measuredFA = s.fa * (1 - offset);
+                    sumW += measuredW;
+                    sumFA += measuredFA;
+                    const tr = document.createElement('tr'); tr.className="border-b text-center hover:bg-teal-50";
+                    tr.innerHTML = `<td class="border p-1">${i + 1}</td><td class="border p-1">${s.rho_f}</td><td class="border p-1">${s.rho_b}</td><td class="border p-1 text-red-600">${measuredW.toFixed(2)}</td><td class="border p-1 text-blue-600">${measuredFA.toFixed(2)}</td><td class="border p-1 text-[9px] font-bold">${s.status}</td>`;
+                    tbody.appendChild(tr);
+                });
+                tbody.insertAdjacentHTML('beforeend', `<tr class="bg-teal-100 text-center font-bold"><td colspan="3" class="border p-1">Rata-rata 10 pengulangan</td><td class="border p-1">${(sumW / 10).toFixed(2)} N</td><td class="border p-1">${(sumFA / 10).toFixed(2)} N</td><td class="border p-1">${s.status}</td></tr>`);
+            };
+        }
+        setupRecording();
+
+        // Chart.js (Only for Hydro)
+        let pressureChart;
+        function initChart() {
+            const ctx = getEl('pressure-chart').getContext('2d');
+            pressureChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [0, 0.2, 0.4, 0.6, 0.8, 1.0],
+                    datasets: [{ label: 'Tekanan', data: [], borderColor: '#3b82f6', backgroundColor: '#bfdbfe', borderWidth: 2, fill: true, pointRadius:0 },
+                               { label: 'Posisi', data: [], backgroundColor: '#ef4444', showLine: false, pointRadius: 6 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { x: { title: { display: true, text: 'h(m)', font:{size:10} } }, y: { display:false } }, plugins: { legend: { display: false } }, animation: { duration: 300 } }
+            });
+        }
+        function updateChart() {
+            if(!pressureChart) return;
+            pressureChart.data.datasets[0].data = [0, 0.2, 0.4, 0.6, 0.8, 1.0].map(h => state.hydro.rho * state.hydro.g * h);
+            pressureChart.data.datasets[1].data = [{x: state.hydro.h, y: state.hydro.p}];
+            pressureChart.update();
+        }
+
+        // Sidebar Toggle Logic
+        const lkpdPanel = getEl('lkpd-panel');
+        let isPanelMinimized = false;
+        function togglePanel() {
+            isPanelMinimized = !isPanelMinimized;
+            if (isPanelMinimized) {
+                lkpdPanel.classList.add('panel-minimized');
+                getEl('icon-chevron-side').classList.add('rotate-180'); 
+                getEl('icon-chevron-bottom').classList.replace('-rotate-90', 'rotate-90');
+            } else {
+                lkpdPanel.classList.remove('panel-minimized');
+                getEl('icon-chevron-side').classList.remove('rotate-180');
+                getEl('icon-chevron-bottom').classList.replace('rotate-90', '-rotate-90');
+            }
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 400); 
+        }
+        getEl('btn-toggle-side').onclick = togglePanel;
+        getEl('btn-toggle-bottom').onclick = togglePanel;
+
+        let camera, scene, renderer, controls, clock;
+        let reticle, controller, hitTestSource = null, hitTestSourceRequested = false;
+        
+        // 3D Groups
+        let arRootGroup; // Wraps everything to easily place in AR
+        let groupHydro, groupPascal, groupArch;
+        
+        // Hydro Objects
+        let hydroSensor, hydroArrows;
+        // Pascal Objects
+        let pasPist1, pasPist2, pasTube1, pasTube2;
+        // Arch Objects
+        let archCube, archFluid, arrW, arrFA;
+
+        init3D();
+        
+        function init3D() {
+            const container = getEl('ar-container');
+            const canvas = getEl('webgl-canvas');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xe5e7eb); 
+
+            camera = new THREE.PerspectiveCamera( 50, container.clientWidth / container.clientHeight, 0.01, 20 );
+            camera.position.set( 1.5, 1.2, 2 );
+
+            const light = new THREE.HemisphereLight( 0xffffff, 0xbbbbff, 1 );
+            light.position.set( 0.5, 1, 0.25 );
+            scene.add( light );
+            const dirLight = new THREE.DirectionalLight( 0xffffff, 1.5 );
+            dirLight.position.set( 2, 5, 2 );
+            dirLight.castShadow = true;
+            scene.add( dirLight );
+
+            renderer = new THREE.WebGLRenderer( { canvas: canvas, antialias: true, alpha: true } );
+            renderer.setPixelRatio( window.devicePixelRatio );
+            renderer.setSize( container.clientWidth, container.clientHeight );
+            renderer.shadowMap.enabled = true;
+            renderer.xr.enabled = true;
+
+            controls = new OrbitControls( camera, renderer.domElement );
+            controls.target.set( 0, 0.45, 0 );
+            controls.enableDamping = true;
+            controls.minDistance = 0.5; controls.maxDistance = 5;
+            
+            arRootGroup = new THREE.Group();
+            scene.add(arRootGroup);
+
+            // Build Individual Scenes
+            buildHydroScene();
+            buildPascalScene();
+            buildArchScene();
+            
+            // Set Initial Vis
+            switchMenu(1);
+
+            setupAR();
+            window.addEventListener( 'resize', onWindowResize );
+            
+            clock = new THREE.Clock();
+            renderer.setAnimationLoop( render );
+            
+            initChart();
+            calcPhysics();
+        }
+
+        function buildHydroScene() {
+            groupHydro = new THREE.Group();
+            
+            // Container
+            const gMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 0.9, opacity: 1, roughness: 0, transparent: true, side: THREE.DoubleSide});
+            const glass = new THREE.Mesh( new THREE.CylinderGeometry(0.3, 0.3, 1.0, 32).translate(0, 0.5, 0), gMat );
+            groupHydro.add(glass);
+
+            // Fluid
+            const fMat = new THREE.MeshPhysicalMaterial({ color: 0x4dabf7, transmission: 0.6, transparent: true });
+            const fluid = new THREE.Mesh( new THREE.CylinderGeometry(0.29, 0.29, 0.9, 32).translate(0, 0.45, 0), fMat );
+            groupHydro.add(fluid);
+
+            // Sensor
+            hydroArrows = new THREE.Group();
+            hydroSensor = new THREE.Mesh( new THREE.SphereGeometry( 0.03, 16, 16 ), new THREE.MeshStandardMaterial({color:0xff0000}) );
+            hydroArrows.add(hydroSensor);
+
+            const dirs = [ [0,-1,0], [0,1,0], [1,0,0], [-1,0,0], [0,0,1], [0,0,-1] ];
+            dirs.forEach(d => {
+                const v = new THREE.Vector3(...d);
+                const ah = new THREE.ArrowHelper( v, v.clone().multiplyScalar(-0.2), 0.2, 0xff0000, 0.05, 0.04 );
+                ah.userData = { baseDir: v.clone() };
+                hydroArrows.add(ah);
+            });
+
+            groupHydro.add(hydroArrows);
+            arRootGroup.add(groupHydro);
+        }
+
+        function updateHydro3D() {
+            if(!hydroArrows) return;
+            const h = state.hydro.h;
+            // Surface is at 0.9, depth is from surface down
+            let sy = 0.9 - h;
+            if(sy < 0.05) sy = 0.05;
+            hydroArrows.position.y = sy;
+            
+            let scale = 0.2 + (state.hydro.p / 15000);
+            if(scale > 1.2) scale = 1.2;
+            hydroArrows.visible = state.hydro.p > 0;
+            
+            hydroArrows.children.forEach(c => {
+                if(c instanceof THREE.ArrowHelper) {
+                    const l = 0.1 * scale;
+                    c.setLength(l, 0.05, 0.04);
+                    c.position.copy(c.userData.baseDir.clone().multiplyScalar(-l));
+                }
+            });
+            hydroArrows.userData.pScale = scale;
+        }
+
+        function buildPascalScene() {
+            groupPascal = new THREE.Group();
+            
+            // Base pipe
+            const basePipe = new THREE.Mesh( new THREE.BoxGeometry(0.8, 0.1, 0.2).translate(0, 0.05, 0), new THREE.MeshStandardMaterial({color: 0x64748b}) );
+            groupPascal.add(basePipe);
+            
+            // Tubes (Left and Right)
+            const tubeMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 0.9, transparent: true, side: THREE.DoubleSide });
+            pasTube1 = new THREE.Mesh( new THREE.CylinderGeometry(0.1, 0.1, 0.6, 32).translate(0, 0.3, 0), tubeMat );
+            pasTube1.position.set(-0.3, 0.1, 0);
+            
+            pasTube2 = new THREE.Mesh( new THREE.CylinderGeometry(0.2, 0.2, 0.6, 32).translate(0, 0.3, 0), tubeMat );
+            pasTube2.position.set(0.3, 0.1, 0);
+            
+            groupPascal.add(pasTube1, pasTube2);
+            
+            // Pistons
+            const pistMat = new THREE.MeshStandardMaterial({color: 0x334155, metalness: 0.8, roughness: 0.2});
+            pasPist1 = new THREE.Mesh( new THREE.CylinderGeometry(0.1, 0.1, 0.05, 32), pistMat );
+            pasPist2 = new THREE.Mesh( new THREE.CylinderGeometry(0.2, 0.2, 0.05, 32), pistMat );
+            
+            // Piston Handles/Weights visual
+            const rod1 = new THREE.Mesh( new THREE.CylinderGeometry(0.02, 0.02, 0.3).translate(0,0.15,0), pistMat );
+            pasPist1.add(rod1);
+            const w1 = new THREE.Mesh( new THREE.BoxGeometry(0.1,0.05,0.1).translate(0,0.325,0), new THREE.MeshStandardMaterial({color:0xff0000}) );
+            pasPist1.add(w1);
+            
+            const rod2 = new THREE.Mesh( new THREE.CylinderGeometry(0.04, 0.04, 0.2).translate(0,0.1,0), pistMat );
+            pasPist2.add(rod2);
+            const w2 = new THREE.Mesh( new THREE.BoxGeometry(0.3,0.05,0.3).translate(0,0.225,0), new THREE.MeshStandardMaterial({color:0x3b82f6}) );
+            pasPist2.add(w2);
+
+            groupPascal.add(pasPist1, pasPist2);
+            
+            // Add to root, default hidden
+            groupPascal.visible = false;
+            arRootGroup.add(groupPascal);
+        }
+
+        function updatePascal3D() {
+            if(!pasPist1) return;
+            const s = state.pascal;
+            
+            // Map A to visual radius. Visual area logic: r = sqrt(A/pi).
+            // Let's scale it so A=0.01 -> r~0.08, A=1.0 -> r~0.3
+            const r1 = Math.sqrt(s.a1 / Math.PI) * 1.5; 
+            const r2 = Math.sqrt(s.a2 / Math.PI) * 1.5;
+            
+            // Update tube scales (X and Z)
+            // base radius is 0.1 for tube1, 0.2 for tube2
+            pasTube1.scale.set(r1/0.1, 1, r1/0.1);
+            pasPist1.scale.set(r1/0.1, 1, r1/0.1);
+            
+            pasTube2.scale.set(r2/0.2, 1, r2/0.2);
+            pasPist2.scale.set(r2/0.2, 1, r2/0.2);
+            
+            // Piston movement logic based on F1
+            // Max F1 = 200. Max drop = 0.25 meters.
+            const maxDrop = 0.25;
+            const drop = (s.f1 / 200) * maxDrop;
+            
+            // Left piston goes down
+            const baseYPist1 = 0.55; 
+            pasPist1.position.set(-0.3, baseYPist1 - drop, 0);
+            
+            // Right piston goes up based on volume displaced
+            // V_displaced = A1 * drop. Upward_h = V_displaced / A2 = drop * (A1/A2)
+            const rise = drop * (s.a1 / s.a2);
+            const baseYPist2 = 0.35; // starts slightly lower
+            pasPist2.position.set(0.3, baseYPist2 + rise, 0);
+        }
+
+        function buildArchScene() {
+            groupArch = new THREE.Group();
+            
+            // Container (reuse glass logic)
+            const gMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 0.9, transparent: true, side: THREE.DoubleSide});
+            const glass = new THREE.Mesh( new THREE.CylinderGeometry(0.3, 0.3, 1.0, 32).translate(0, 0.5, 0), gMat );
+            groupArch.add(glass);
+            
+            archFluid = new THREE.Mesh( new THREE.CylinderGeometry(0.29, 0.29, 0.8, 32).translate(0, 0.4, 0), new THREE.MeshPhysicalMaterial({ color: 0x0ea5e9, transmission: 0.6, transparent: true }) );
+            groupArch.add(archFluid);
+
+            // Object Cube
+            archCube = new THREE.Mesh( new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({color: 0xeab308, roughness: 0.4}) );
+            
+            // Arrows for Forces
+            arrW = new THREE.ArrowHelper( new THREE.Vector3(0,-1,0), new THREE.Vector3(0,0,0), 0.3, 0xdc2626, 0.05, 0.04 ); // Down Red
+            arrFA = new THREE.ArrowHelper( new THREE.Vector3(0,1,0), new THREE.Vector3(0,0,0), 0.3, 0x2563eb, 0.05, 0.04 ); // Up Blue
+            archCube.add(arrW, arrFA);
+            
+            groupArch.add(archCube);
+            
+            groupArch.visible = false;
+            arRootGroup.add(groupArch);
+        }
+
+        function updateArch3D() {
+            if(!archCube) return;
+            const s = state.arch;
+            
+            // Cube Size based on V. 0.001 to 0.01 mapped to visual 0.1 to 0.25
+            const side = Math.cbrt(s.v) * 1.2; 
+            archCube.scale.set(side, side, side);
+            
+            // Adjust fluid color based on density (just a nice touch)
+            const fColor = s.rho_f === 1000 ? 0x0ea5e9 : (s.rho_f < 1000 ? 0xfcd34d : 0x0284c7);
+            archFluid.material.color.setHex(fColor);
+            
+            // Position Y Logic
+            const fluidSurface = 0.8;
+            let targetY = 0;
+            
+            if (s.status === 'TERAPUNG') {
+                // V_celup = (rho_b/rho_f) * V
+                // height submerged = side * (rho_b/rho_f)
+                const h_sub = side * (s.rho_b / s.rho_f);
+                targetY = fluidSurface - h_sub + (side/2);
+            } else if (s.status === 'MELAYANG') {
+                targetY = fluidSurface / 2; // Middle
+            } else {
+                targetY = (side/2) + 0.02; // Bottom resting
+            }
+            
+            archCube.position.set(0, targetY, 0);
+            
+            // Scale Arrows based on Force
+            // W is constant base, FA varies
+            const maxF = 300; // rough max for scale
+            const scW = Math.max(0.1, (s.w / maxF) * 0.5) / side; // divide by side to counter cube scale
+            const scFA = Math.max(0.1, (s.fa / maxF) * 0.5) / side;
+            
+            arrW.setLength(scW, 0.05/side, 0.04/side);
+            arrFA.setLength(scFA, 0.05/side, 0.04/side);
+        }
+
+        function setupAR() {
+            const overlay = getEl('ar-overlay-ui');
+            const arBtnContainer = getEl('ar-button-container');
+            const sessionInit = { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay } };
+
+            const arButton = ARButton.createButton( renderer, sessionInit );
+            arButton.style.cssText = "background-color: #2563eb; bottom: 20px; padding: 12px 24px; border-radius: 8px; font-weight: bold; position: absolute;";
+            arBtnContainer.appendChild( arButton );
+
+            controller = renderer.xr.getController( 0 );
+            controller.addEventListener( 'select', onSelect );
+            scene.add( controller );
+
+            reticle = new THREE.Mesh( new THREE.RingGeometry( 0.15, 0.2, 32 ).rotateX( -Math.PI/2 ), new THREE.MeshBasicMaterial( { color: 0x00ff00 } ) );
+            reticle.matrixAutoUpdate = false;
+            reticle.visible = false;
+            scene.add( reticle );
+
+            renderer.xr.addEventListener('sessionstart', () => {
+                document.body.classList.add('xr-active');
+                scene.background = null;
+                arRootGroup.visible = false; 
+                state.isARPlacing = true;
+                getEl('ar-instruction').style.display = 'block';
+                arRootGroup.scale.set(0.2, 0.2, 0.2); // Scale down for table top
+            });
+
+            renderer.xr.addEventListener('sessionend', () => {
+                document.body.classList.remove('xr-active');
+                scene.background = new THREE.Color(0xe5e7eb);
+                arRootGroup.scale.set(1, 1, 1);
+                arRootGroup.position.set(0,0,0);
+                arRootGroup.visible = true;
+                hitTestSourceRequested = false;
+                hitTestSource = null;
+            });
+            
+            getEl('btn-exit-ar').onclick = () => renderer.xr.getSession()?.end();
+        }
+
+        function onSelect() {
+            if ( reticle.visible && state.isARPlacing ) {
+                arRootGroup.position.setFromMatrixPosition( reticle.matrix );
+                arRootGroup.visible = true;
+                state.isARPlacing = false; 
+                getEl('ar-instruction').style.display = 'none';
+            }
+        }
+
+        function onWindowResize() {
+            const container = getEl('ar-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize( container.clientWidth, container.clientHeight );
+        }
+
+        function render( timestamp, frame ) {
+            const time = clock.getElapsedTime();
+
+            if ( frame ) {
+                const session = renderer.xr.getSession();
+                if ( session && state.isARPlacing ) {
+                    const refSpace = renderer.xr.getReferenceSpace();
+                    if ( !hitTestSourceRequested ) {
+                        session.requestReferenceSpace( 'viewer' ).then( r => {
+                            session.requestHitTestSource( { space: r } ).then( s => hitTestSource = s );
+                        });
+                        session.addEventListener( 'end', () => { hitTestSourceRequested = false; hitTestSource = null; } );
+                        hitTestSourceRequested = true;
+                    }
+                    if ( hitTestSource ) {
+                        const hitTestResults = frame.getHitTestResults( hitTestSource );
+                        if ( hitTestResults.length > 0 ) {
+                            reticle.visible = true;
+                            reticle.matrix.fromArray( hitTestResults[0].getPose( refSpace ).transform.matrix );
+                        } else { reticle.visible = false; }
+                    }
+                } else if (!state.isARPlacing) { reticle.visible = false; }
+            }
+            
+            if (controls) controls.update();
+
+            // Idle Animations
+            if(state.menu === 1 && hydroArrows && hydroArrows.userData.pScale > 0) {
+                const p = Math.sin(time * 3) * 0.02 * hydroArrows.userData.pScale;
+                hydroArrows.children.forEach(c => {
+                    if(c instanceof THREE.ArrowHelper) {
+                        const baseL = 0.1 * hydroArrows.userData.pScale;
+                        c.setLength(baseL + p, 0.05, 0.04);
+                        c.position.copy(c.userData.baseDir.clone().multiplyScalar(-(baseL+p)));
+                    }
+                });
+            } else if (state.menu === 3 && archCube && state.arch.status === 'TERAPUNG') {
+                // Bobbing animation for floating object
+                const h_sub = archCube.scale.y * (state.arch.rho_b / state.arch.rho_f);
+                const baseY = 0.8 - h_sub + (archCube.scale.y/2);
+                archCube.position.y = baseY + Math.sin(time * 2) * 0.01;
+            }
+
+            renderer.render( scene, camera );
+        }
+
+    </script>
+</body>
+</html>
